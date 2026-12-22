@@ -62,9 +62,9 @@ These are sorted alphabetically by their configuration name.
 | 🛡️ **`blocklistproject-ads_preprocessed_sorted.txt`**      | Ads                 | [Unlicense](https://github.com/blocklistproject/Lists/blob/master/LICENSE)    | [`blocklistproject/Lists`](https://github.com/blocklistproject/Lists) | Blocks domains serving ads.                                             |
 | 🛡️ **`blocklistproject-phishing_preprocessed_sorted.txt`** | Phishing            | [Unlicense](https://github.com/blocklistproject/Lists/blob/master/LICENSE)    | [`blocklistproject/Lists`](https://github.com/blocklistproject/Lists) | Blocks malicious domains impersonating legitimate sites for credential theft. |
 | 🛡️ **`blocklistproject-tracking_preprocessed_sorted.txt`** | Tracking            | [Unlicense](https://github.com/blocklistproject/Lists/blob/master/LICENSE)    | [`blocklistproject/Lists`](https://github.com/blocklistproject/Lists) | Telemetry, analytics, and tracking domains from BlocklistProject.       |
-| 🛡️ **`hagezi-apple_preprocessed_sorted.txt`**              | macOS/iOS Telemetry | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) | [`hagezi/dns-blocklists`](https://github.com/hagezi/dns-blocklists)   | Blocks native Apple telemetry and background device tracking.           |
-| 🛡️ **`hagezi-light_preprocessed_sorted.txt`**              | Ads & Tracking      | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) | [`hagezi/dns-blocklists`](https://github.com/hagezi/dns-blocklists)   | Light version for high performance and zero false positives.            |
-| 🛡️ **`hagezi-pro_preprocessed_sorted.txt`**                | Broader Coverage    | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) | [`hagezi/dns-blocklists`](https://github.com/hagezi/dns-blocklists)   | Professional coverage. Includes ads, metrics, tracking, malware, etc.   |
+| 🛡️ **`hagezi-apple_preprocessed_sorted.txt`**              | macOS/iOS Telemetry | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists-legacy/blob/main/LICENSE) | [`hagezi/dns-blocklists-legacy`](https://github.com/hagezi/dns-blocklists-legacy)   | Blocks native Apple telemetry and background device tracking.           |
+| 🛡️ **`hagezi-light_preprocessed_sorted.txt`**              | Ads & Tracking      | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists-legacy/blob/main/LICENSE) | [`hagezi/dns-blocklists-legacy`](https://github.com/hagezi/dns-blocklists-legacy)   | Light version for high performance and zero false positives.            |
+| 🛡️ **`hagezi-pro_preprocessed_sorted.txt`**                | Broader Coverage    | [GPL-3.0 license](https://github.com/hagezi/dns-blocklists-legacy/blob/main/LICENSE) | [`hagezi/dns-blocklists-legacy`](https://github.com/hagezi/dns-blocklists-legacy)   | Professional coverage. Includes ads, metrics, tracking, malware, etc.   |
 
 > ⚠️ Always check the original source repositories for their specific licensing regarding the distribution or commercial use of the raw blocklists.
 
@@ -181,7 +181,7 @@ The **upstream blocklist data** (the domain lists fetched from third-party sourc
 | Blocklist Source | License                                                                    |
 | ---------------- | -------------------------------------------------------------------------- |
 | BlocklistProject | [Unlicense](https://github.com/blocklistproject/Lists/blob/master/LICENSE) |
-| Hagezi           | [GPL-3.0](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE)      |
+| Hagezi           | [GPL-3.0](https://github.com/hagezi/dns-blocklists-legacy/blob/main/LICENSE) |
 
 This tool only fetches, preprocesses, and redistributes the upstream data with full attribution. The Cloudflare Worker API response includes an `upstream_blocklists` field listing the exact license and source for every included list.
 
