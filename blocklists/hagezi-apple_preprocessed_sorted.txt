@@ -1,7 +1,7 @@
 # Blocklist: hagezi-apple
-# Source: https://raw.githubusercontent.com/hagezi/dns-blocklists-legacy/main/domains/native.apple.txt
-# License: GPL-3.0 license (https://github.com/hagezi/dns-blocklists-legacy/blob/main/LICENSE)
-# Processed: 2026-12-22T16:08:24Z
+# Source: https://hagezi-mirror.dnsbunker.org/domains/native.apple.txt
+# License: GPL-3.0 license (https://gitlab.com/hagezi/mirror/-/blob/main/LICENSE)
+# Processed: 2026-12-31T11:51:23Z
 acfeedbackws.icloud.com
 ads.apple.com
 advertising.apple.com
