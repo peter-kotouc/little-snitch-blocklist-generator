@@ -21,6 +21,8 @@ set -euo pipefail
 #   - The config file must be a valid JSON array of objects, each containing
 #     at minimum: { "name": string, "url": string }.
 #   - Each "name" must match /^[a-zA-Z0-9_-]+$/ (path traversal prevention).
+#   - Each entry may add a "fallback_url": the same list on another host, tried
+#     only when "url" cannot be downloaded or returns an empty file.
 #   - Each "url" must point to a plain-text file with one domain per line.
 #     Supported line formats:
 #       • Pure domains:         example.com
@@ -30,18 +32,19 @@ set -euo pipefail
 #
 # POSTCONDITIONS (per blocklist entry):
 #   - On success: Creates {output_dir}/{name}_preprocessed_sorted.txt containing:
-#       1. Metadata header (4 lines): blocklist name, source URL, license, timestamp
+#       1. Metadata header (4 lines): blocklist name, source URL (the one that was
+#          actually used), license, timestamp
 #       2. Byte-order sorted, deduplicated domain entries (one per line)
 #       3. No comments, no blank lines, no leading/trailing whitespace
 #       4. No Windows CRLF line endings (stripped during preprocessing)
 #   - If the new content is identical to the existing file (ignoring the
 #     "# Processed:" timestamp header), the existing file is kept untouched.
 #     This prevents the daily CI cron from committing timestamp-only changes.
-#   - On any failure (curl error, non-200, empty payload, invalid syntax, or
-#     zero domains after comment stripping): the existing processed file is
-#     left untouched — downloads happen in a temp file, so a previously good
-#     list is never clobbered. Temp files are removed, the entry is skipped,
-#     and a GitHub Issue is opened in CI.
+#   - On any failure (curl error, non-200 or empty payload from every configured
+#     URL, invalid syntax, or zero domains after comment stripping): the existing
+#     processed file is left untouched — downloads happen in a temp file, so a
+#     previously good list is never clobbered. Temp files are removed, the entry
+#     is skipped, and a GitHub Issue is opened in CI.
 #
 # ERROR HANDLING:
 #   - `set -euo pipefail` enables Bash strict mode with three protections:
@@ -54,6 +57,8 @@ set -euo pipefail
 #     entire pipeline. Every failure path ends in `continue`, including
 #     curl-level failures (DNS errors, timeouts) that never produce an HTTP
 #     status code.
+#   - Temporary errors (timeouts, HTTP 408, 429, 500, 502, 503, 504) are retried
+#     by curl before a URL counts as failed.
 #
 # LOCALE:
 #   - Validation requires a UTF-8 locale so grep's [[:alnum:]] accepts
@@ -70,7 +75,8 @@ set -euo pipefail
 #   - Automatically closes resolved issues when a previously failing list recovers.
 #
 # PIPELINE STAGES (per blocklist):
-#   1. Download      — curl to a TEMP file with 120s timeout, capture HTTP status
+#   1. Download      — curl to a TEMP file with 120s timeout and retries, capture
+#                      HTTP status; on failure, repeat with fallback_url if set
 #   2. CRLF Strip    — tr -d '\r' to normalize Windows line endings
 #   3. Empty Check   — [ ! -s file ] rejects zero-byte payloads
 #   4. Regex Validation — grep rejects non-domain formats (Adblock, Hosts, IPs)
@@ -173,6 +179,23 @@ close_issue_if_exists() {
   fi
 }
 
+# -----------------------------------------------------------------------------
+# Helper: download
+# Precondition:  $1 is an HTTP(S) URL, $2 is the output path (a TEMP file — never
+#                the processed file, so a good list is never clobbered).
+# Postcondition: Prints the HTTP status, or "000" for curl-level failures (DNS
+#                errors, timeouts, TLS problems). Always returns 0, so `set -e`
+#                cannot abort the pipeline on an unreachable host.
+# Limits:        120s per attempt; no new retry starts after 60s, which keeps a
+#                hanging host from using up the CI job's time.
+# -----------------------------------------------------------------------------
+download() {
+  local status
+  rm -f "$2"
+  status=$(curl -sL --max-time 120 --retry 3 --retry-max-time 60 -w "%{http_code}" "$1" -o "$2") || status="000"
+  echo "$status"
+}
+
 # --- MAIN LOOP ---
 # Iterate over each entry in the JSON configuration array.
 # Precondition: CONFIG_FILE is a valid JSON array of objects.
@@ -183,6 +206,7 @@ close_issue_if_exists() {
 jq -c '.[]' "$CONFIG_FILE" | while IFS= read -r i; do
   name=$(echo "$i" | jq -r '.name')
   url=$(echo "$i" | jq -r '.url')
+  fallback_url=$(echo "$i" | jq -r '.fallback_url // empty')
   license=$(echo "$i" | jq -r '.license // "Unknown"')
   license_url=$(echo "$i" | jq -r '.license_url // "Unknown"')
 
@@ -204,14 +228,18 @@ jq -c '.[]' "$CONFIG_FILE" | while IFS= read -r i; do
 
   # [STAGE 1: Download]
   # Precondition: $url is a valid HTTP(S) URL pointing to a plaintext file.
-  # Postcondition: Payload is saved to $raw_file (NOT $processed_file — the
-  #                existing good file is never clobbered by an error page or
-  #                partial download) and $http_code contains the HTTP status.
-  # Timeout: 120 seconds to prevent hanging on infinite streams.
-  # The `|| http_code="000"` catches curl-level failures (DNS errors,
-  # timeouts, TLS problems) that never produce an HTTP status — without it,
-  # `set -e` would abort the entire pipeline on the first unreachable host.
-  http_code=$(curl -sL --max-time 120 -w "%{http_code}" "$url" -o "$raw_file") || http_code="000"
+  # Postcondition: Payload is saved to $raw_file, $http_code contains the HTTP
+  #                status, and $url is the URL they came from. $primary_failure
+  #                describes the primary's failure if the fallback was used.
+  http_code=$(download "$url" "$raw_file")
+  primary_failure=""
+
+  if [ -n "$fallback_url" ] && { [ "$http_code" -ne 200 ] || [ ! -s "$raw_file" ]; }; then
+    echo "Warning: Primary source for $name failed (HTTP Status: $http_code). Trying fallback $fallback_url..." >&2
+    primary_failure="<br>Primary URL, also failed: \`$url\` (HTTP Status: $http_code)"
+    url="$fallback_url"
+    http_code=$(download "$url" "$raw_file")
+  fi
 
   if [ "$http_code" -ne 200 ]; then
     echo "Error: Failed to download $name. HTTP Status: $http_code" >&2
@@ -221,7 +249,7 @@ jq -c '.[]' "$CONFIG_FILE" | while IFS= read -r i; do
       # This block will NEVER run locally (e.g. from `npm test` or `./scripts/`)
       create_issue_if_not_exists \
         "Error fetching blocklist: $name" \
-        "Failed to download the \`$name\` blocklist. @$GITHUB_USERNAME please investigate.<br><br>URL: \`$url\`<br>HTTP Status: $http_code (000 = connection-level failure)<br><br>Please check the source URL and update \`blocklist_sources.json\` if necessary."
+        "Failed to download the \`$name\` blocklist. @$GITHUB_USERNAME please investigate.<br><br>URL: \`$url\`<br>HTTP Status: $http_code (000 = connection-level failure)$primary_failure<br><br>Please check the source URL and update \`blocklist_sources.json\` if necessary."
     fi
 
     rm -f "$raw_file"
@@ -245,7 +273,7 @@ jq -c '.[]' "$CONFIG_FILE" | while IFS= read -r i; do
     if [ "$CI" = "true" ]; then
       create_issue_if_not_exists \
         "Error fetching blocklist: $name" \
-        "The \`$name\` blocklist returned HTTP 200 but the payload was empty (0 bytes). @$GITHUB_USERNAME please investigate.<br><br>URL: \`$url\`<br><br>Please check the source URL and update \`blocklist_sources.json\` if necessary."
+        "The \`$name\` blocklist returned HTTP 200 but the payload was empty (0 bytes). @$GITHUB_USERNAME please investigate.<br><br>URL: \`$url\`$primary_failure<br><br>Please check the source URL and update \`blocklist_sources.json\` if necessary."
     fi
 
     rm -f "$raw_file"

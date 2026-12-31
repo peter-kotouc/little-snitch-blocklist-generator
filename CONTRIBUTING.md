@@ -21,6 +21,7 @@ Open the `blocklist_sources.json` file in the root directory and append a new JS
 - `name`: A unique identifier using only alphanumeric characters, hyphens, and underscores. This becomes the generated file name.
 - `fullName`: A human-readable display name for the blocklist.
 - `url`: Direct link to the raw `.txt` file hosted upstream.
+- `fallback_url` (optional): The same list on another official host, used only when `url` is down.
 - `description`: A short explanation of what the blocklist covers.
 - `license`: The type of license (e.g. "MIT", "Unlicense", "GPL-3.0 license").
 - `license_url`: A direct link to the upstream license file or clause.

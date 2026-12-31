@@ -71,9 +71,10 @@ agrees to add a dependency.
 6. **Failure isolation in the fetch script.** One bad blocklist entry must
    never abort the pipeline: every failure path ends in `continue`, previously
    good files are never clobbered (downloads go to temp files), and temp files
-   are cleaned up. The script runs under `set -euo pipefail` — any new
-   pipeline stage must be written so an expected failure (empty grep, curl
-   error) cannot trip errexit.
+   are cleaned up. Temporary errors are retried, then the optional
+   `fallback_url` is tried, before an entry counts as failed. The
+   script runs under `set -euo pipefail` — any new pipeline stage must be
+   written so an expected failure (empty grep, curl error) cannot trip errexit.
 7. **No-op runs produce no diffs.** The fetch script keeps the existing file
    when only the `# Processed:` timestamp would change. Don't reintroduce
    per-run churn (it bloats git history — each daily commit stores new blobs
@@ -84,6 +85,7 @@ agrees to add a dependency.
 | If you change…                                                | …also update                                                                                                                                                                                                            |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Add/remove a blocklist**                                     | `blocklist_sources.json`; **Included Blocklists** table in `README.md`; presets in `recommendations.json`; on removal, delete `blocklists/{name}_preprocessed_sorted.txt`                                                |
+| Config fields in `blocklist_sources.json` (e.g. `fallback_url`)| The `jq` reads and PRECONDITIONS in `scripts/fetch-blocklists.sh`, **Format Requirements** in `CONTRIBUTING.md`, `tests/fetch.test.js`                                                                                   |
 | Name validation regex (`^[a-zA-Z0-9_-]+$`)                     | `scripts/fetch-blocklists.sh` AND `functions/api/blocklists.js` (both guards), plus the traversal tests in `tests/fetch.test.js` and `tests/worker.test.js`                                                              |
 | Generated filename suffix (`_preprocessed_sorted.txt`)         | `scripts/fetch-blocklists.sh`, Worker URL construction in `functions/api/blocklists.js`, both test files, `README.md` (table + project structure)                                                                        |
 | Metadata header format / `#` comment convention                | Worker's comment-stripping (`!line.startsWith("#")`), skip-if-unchanged diff (`grep -v '^# Processed:'`) in the fetch script, header-format regexes in `tests/fetch.test.js`                                             |

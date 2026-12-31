@@ -23,6 +23,8 @@
  * - `/whitespace.txt`    → Blank and whitespace-only lines mixed with domains
  * - `/empty.txt`         → Empty 200 response (zero bytes)
  * - `/invalid.txt`       → Adblock and Hosts format syntax (should be rejected)
+ * - `/flaky.txt`         → 503 on the first request, valid 200 payload afterwards
+ * - `/fallback.txt`      → Valid 200 payload that differs from `/good.txt`
  * - All other paths      → 404 Not Found
  *
  * ## Test Groups
@@ -31,6 +33,7 @@
  * 3. **Preprocessing Edge Cases** — CRLF stripping, deduplication, comment-only, whitespace
  * 4. **Idempotency & Environment** — timestamp-only skip, missing CI variable
  * 5. **Config File Validation** — missing/invalid config files
+ * 6. **Retry & Fallback** — temporary errors, `fallback_url` use and precedence
  */
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
@@ -48,6 +51,7 @@ import {
 const execAsync = promisify(exec);
 describe("GitHub Actions Bash Edge Cases", () => {
   let server;
+  let requests = []; // every path the mock server was asked for
   const port = 3000;
 
   const isCFPages = process.env.CF_PAGES === "1";
@@ -77,7 +81,15 @@ describe("GitHub Actions Bash Edge Cases", () => {
     process.env.CI = "false";
 
     server = createServer((req, res) => {
-      if (req.url === "/good.txt") {
+      requests.push(req.url);
+      if (req.url === "/flaky.txt") {
+        const isFirst = requests.filter((u) => u === "/flaky.txt").length === 1;
+        res.writeHead(isFirst ? 503 : 200, { "Content-Type": "text/plain" });
+        res.end(isFirst ? "Service Unavailable" : "recovered.com\n");
+      } else if (req.url === "/fallback.txt") {
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.end("from-fallback.com\n");
+      } else if (req.url === "/good.txt") {
         res.writeHead(200, { "Content-Type": "text/plain" });
         res.end(
           "# header comment\ndomain1.com\ndomain2.com\n  # floating comment\ndomain3.com",
@@ -674,6 +686,97 @@ describe("GitHub Actions Bash Edge Cases", () => {
         true,
         "Script must complete normally without the CI variable defined",
       );
+    });
+  });
+
+  describe("Retry & Fallback", () => {
+    const base = `http://localhost:${port}`;
+    const outputOf = (name) => `tests/temp/${name}_preprocessed_sorted.txt`;
+
+    /*
+     * A temporary upstream error (HTTP 503) must not cost the list a whole day:
+     * curl retries, and the error body must not leak into the output.
+     */
+    it("retries a temporary 503 and uses the successful response", async () => {
+      if (isCFPages) return;
+      requests = [];
+
+      await global.runFetchScript([
+        { name: "flaky-list", url: `${base}/flaky.txt` },
+      ]);
+
+      assert.deepStrictEqual(requests, ["/flaky.txt", "/flaky.txt"]);
+      assert.match(
+        readFileSync(outputOf("flaky-list"), "utf-8"),
+        /# Processed: [^\n]+\nrecovered\.com\n$/,
+      );
+    });
+
+    /*
+     * When the primary is gone (404), unreachable, or empty, the fallback is
+     * used, and the Source header must name the URL the data came from.
+     */
+    for (const [reason, url] of [
+      ["404", `${base}/missing.txt`],
+      ["unreachable", "http://localhost:59993/list.txt"],
+      ["empty", `${base}/empty.txt`],
+    ]) {
+      it(`uses fallback_url when the primary source is ${reason}`, async () => {
+        if (isCFPages) return;
+
+        const name = `fallback-${reason}`;
+        const { stderr } = await global.runFetchScript([
+          { name, url, fallback_url: `${base}/fallback.txt` },
+        ]);
+
+        const contents = readFileSync(outputOf(name), "utf-8");
+        assert.match(contents, /\nfrom-fallback\.com\n$/);
+        assert.ok(contents.includes(`# Source: ${base}/fallback.txt\n`));
+        assert.match(stderr, /Primary source for .* failed/);
+      });
+    }
+
+    it("does not contact fallback_url while the primary source works", async () => {
+      if (isCFPages) return;
+      requests = [];
+
+      await global.runFetchScript([
+        {
+          name: "healthy-primary",
+          url: `${base}/good.txt`,
+          fallback_url: `${base}/fallback.txt`,
+        },
+      ]);
+
+      assert.deepStrictEqual(requests, ["/good.txt"]);
+      assert.ok(
+        readFileSync(outputOf("healthy-primary"), "utf-8").includes(
+          `# Source: ${base}/good.txt\n`,
+        ),
+      );
+    });
+
+    it("keeps the existing file and continues when both sources fail", async () => {
+      if (isCFPages) return;
+
+      const previousContent = "# Blocklist: both-down\nold-domain.com\n";
+      writeFileSync(outputOf("both-down"), previousContent);
+
+      await global.runFetchScript([
+        {
+          name: "both-down",
+          url: `${base}/missing.txt`,
+          fallback_url: `${base}/also-missing.txt`,
+        },
+        { name: "after-both-down", url: `${base}/good.txt` },
+      ]);
+
+      assert.strictEqual(
+        readFileSync(outputOf("both-down"), "utf-8"),
+        previousContent,
+      );
+      assert.strictEqual(existsSync("tests/temp/both-down_raw_temp.txt"), false);
+      assert.strictEqual(existsSync(outputOf("after-both-down")), true);
     });
   });
 

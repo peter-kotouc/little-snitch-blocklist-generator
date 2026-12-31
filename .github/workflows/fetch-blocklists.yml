@@ -34,7 +34,8 @@
 #   - On no changes: The workflow skips the commit step gracefully. The fetch
 #     script keeps existing files untouched when only the "# Processed:"
 #     timestamp would change, so no-op cron runs produce no commits at all.
-#   - On fetch failure: GitHub Issues are created/updated automatically
+#   - On fetch failure (after retries and the optional fallback_url): GitHub
+#     Issues are created/updated automatically
 # =============================================================================
 
 name: Fetch Remote Blocklists
