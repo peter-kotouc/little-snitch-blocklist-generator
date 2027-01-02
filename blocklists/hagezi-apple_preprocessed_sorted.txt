@@ -1,7 +1,7 @@
 # Blocklist: hagezi-apple
 # Source: https://hagezi-mirror.dnsbunker.org/domains/native.apple.txt
 # License: GPL-3.0 license (https://gitlab.com/hagezi/mirror/-/blob/main/LICENSE)
-# Processed: 2026-12-31T11:51:23Z
+# Processed: 2027-01-02T10:55:45Z
 acfeedbackws.icloud.com
 ads.apple.com
 advertising.apple.com
@@ -9,6 +9,7 @@ advp.apple.com
 aios-otel-collector.g.apple.com
 api-adservices.apple.com
 app-events.infoapps.apple.com
+apts-ue1-pcms.iad.apple.com
 beacon.shazam.com
 books-analytics-events.apple.com
 ca.iadsdk.apple.com
